@@ -40,10 +40,10 @@
 <dialog id="prep" aria-labelledby="h-voor">
   <div class="dlg-head"><h2 id="h-voor">Voor je begint</h2><button type="button" class="ghost small" id="prepClose">Sluiten</button></div>
   <ul class="checks">
-    <li><label><input type="checkbox" id="v1"><span class="t"><span>Video op 1080p, niet 4K</span><small>iPhone: Instellingen › Camera › Video opnemen › 1080p HD bij 30 fps. Scheelt opslag en uploadtijd.</small></span></label></li>
+    <li><label><input type="checkbox" id="v1"><span class="t"><span>Camera van de app uitgeprobeerd</span><small>Tik bij een opname op "Opnemen". De eerste keer vraagt de iPhone om de camera: kies "Sta toe".</small></span></label></li>
     <li><label><input type="checkbox" id="v2"><span class="t"><span>Statief, klem of tape om de telefoon vast te zetten</span></span></label></li>
     <li><label><input type="checkbox" id="v3"><span class="t"><span>Hesjes in twee kleuren</span><small>Dan zijn teams en rollen op de beelden uit elkaar te houden.</small></span></label></li>
-    <li><label><input type="checkbox" id="v4"><span class="t"><span>Hele veld in beeld</span><small>Maak een testopname van 5 seconden en kijk hem terug.</small></span></label></li>
+    <li><label><input type="checkbox" id="v4"><span class="t"><span>Alleen jouw groepje en het doel in beeld</span><small>Maak een testopname van 5 seconden en kijk hem terug: zijn de spelers en de bal goed te zien?</small></span></label></li>
   </ul>
 </dialog>
 
@@ -77,9 +77,9 @@
     <li><span class="dot" style="background:var(--bad)"></span>Vermijden: achter het doel, tegen het licht in</li>
   </ul>
   <ul class="tips">
-    <li><b>Hoog.</b> Tribune of balkon, of de telefoon bovenin het wandrek. Van boven zie je de looplijnen zoals in de tekening.</li>
-    <li><b>Schuin over de zaal</b>, vanuit een hoek, zodat het hele speelveld in beeld is.</li>
-    <li><b>Liggend en stil.</b> Statief of klem, niet meebewegen en niet inzoomen.</li>
+    <li><b>Eén groepje in beeld.</b> Zijn er meer groepjes bezig, film er dan één, met het doel erbij. Ga zo dichtbij staan dat dat groepje het beeld vult; in een volle zaal zijn spelers anders te klein.</li>
+    <li><b>Hoog en van opzij.</b> Tribune, balkon of bovenin het wandrek, schuin op het groepje. Van boven zie je de looplijnen zoals in de tekening.</li>
+    <li><b>Liggend en stil.</b> Houd de telefoon dwars, op een statief of klem, en beweeg niet mee.</li>
     <li><b>Niet tegenover de ramen</b>, anders worden de spelers donkere silhouetten.</li>
   </ul>
 </section>
@@ -101,7 +101,7 @@
     <h3 id="formTitle">Nieuwe oefening</h3>
     <span class="muted" id="progress" aria-live="polite"></span>
   </div>
-  <p class="muted" style="margin:0">Maak per opname een kort filmpje, liefst korter dan anderhalve minuut. Een opname is afgevinkt zodra het filmpje erin staat. Op de iPhone kies je "Neem video op" of een filmpje uit je bibliotheek. Filmpjes groter dan 50 MB worden eerst verkleind; houd het scherm dan aan.</p>
+  <p class="muted" style="margin:0">Maak per opname een kort filmpje, liefst korter dan anderhalve minuut. Een opname is afgevinkt zodra het filmpje erin staat. "Opnemen" opent de camera in de app, in volle HD; een opname stopt vanzelf na 90 seconden. Met "Uit bibliotheek" kies je een filmpje dat je al hebt, maar de iPhone maakt dat vaak kleiner.</p>
   <ol class="shots" id="shots"></ol>
 </section>
 
@@ -140,6 +140,22 @@
     <pre class="out" id="out"></pre>
   </details>
 </section>
+</div>
+
+<div class="cam hidden" id="cam" role="dialog" aria-modal="true" aria-labelledby="camTitle" data-state="live">
+  <div class="cam-top"><b id="camTitle">Opname</b><span id="camRes" class="cam-res"></span><span id="camTime" class="cam-time">0:00</span></div>
+  <video id="camLive" playsinline muted autoplay></video>
+  <video id="camPlay" class="hidden" playsinline controls></video>
+  <p class="cam-msg" id="camMsg" role="status"></p>
+  <div class="cam-bar">
+    <button type="button" class="cam-ghost" id="camClose">Annuleren</button>
+    <button type="button" class="cam-rec" id="camRec" aria-label="Opname starten"><span></span></button>
+    <div class="cam-review hidden" id="camReview">
+      <span id="camSize" class="cam-res"></span>
+      <button type="button" class="cam-ghost" id="camAgain">Opnieuw</button>
+      <button type="button" class="cam-use" id="camUse">Gebruiken</button>
+    </div>
+  </div>
 </div>
 <div class="stage" id="stage" aria-hidden="true"></div>
 
@@ -413,13 +429,21 @@
           pend.forEach(function(p){ul.appendChild(p.el);});
           li.appendChild(ul);
         }
-        var lab=document.createElement('label');lab.className='filebtn'+(done&&!s.multi?' again':'');
-        lab.appendChild(document.createTextNode(s.multi?(vids.length?'Nog een variant':'Variant opnemen of kiezen'):(done?'Ander filmpje toevoegen':'Opnemen of kiezen')));
+        var rw=document.createElement('div');rw.className='btns';
+        if(CAM_OK){
+          var rec=document.createElement('button');rec.type='button';rec.className=(done&&!s.multi)?'ghost':'primary';
+          rec.innerHTML='<span class="recdot" aria-hidden="true"></span>';
+          rec.appendChild(document.createTextNode(s.multi?(vids.length?'Nog een variant opnemen':'Variant opnemen'):(done?'Opnieuw opnemen':'Opnemen')));
+          rec.addEventListener('click',function(){openCam(s.key,s.title);});
+          rw.appendChild(rec);
+        }
+        var lab=document.createElement('label');lab.className='filebtn'+(CAM_OK||(done&&!s.multi)?' again':'')+(CAM_OK?' small':'');
+        lab.appendChild(document.createTextNode(CAM_OK?'Uit bibliotheek':(s.multi?(vids.length?'Nog een variant':'Variant opnemen of kiezen'):(done?'Ander filmpje toevoegen':'Opnemen of kiezen'))));
         var inp=document.createElement('input');inp.type='file';inp.accept='video/*';
-        inp.setAttribute('aria-label',s.title+': filmpje opnemen of kiezen');
-        inp.addEventListener('change',function(ev){addFiles(ev,s.key);});
-        lab.appendChild(inp);
-        var rw=document.createElement('div');rw.className='btns';rw.appendChild(lab);li.appendChild(rw);
+        inp.setAttribute('aria-label',s.title+': filmpje kiezen');
+        inp.addEventListener('change',function(ev){var f=Array.prototype.slice.call(ev.target.files||[]);ev.target.value='';addFiles(f,s.key);});
+        lab.appendChild(inp);rw.appendChild(lab);
+        li.appendChild(rw);
       }
       ol.appendChild(li);
     });
@@ -520,8 +544,7 @@
     if(e&&e.status)return 'Uploaden mislukt ('+e.status+'). Probeer het opnieuw.';
     return (e&&e.message)||'Er ging iets mis. Probeer het opnieuw.';
   }
-  async function addFiles(ev,slot){
-    var files=Array.prototype.slice.call(ev.target.files||[]);ev.target.value='';
+  async function addFiles(files,slot){
     if(!files.length||!online)return;
     fromForm();
     if(!cur.id)cur.id=newId();
@@ -540,6 +563,94 @@
     }
     busy--;renderButtons();renderList();
   }
+
+
+  /* ---------- eigen camera: opnemen in volle HD, zonder dat de iPhone verkleint ---------- */
+  var CAM_MAX_SEC=90, CAM_BPS=4000000;   // 90 s × 4 Mbit/s ≈ 45 MB, onder de grens van 50 MB
+  var cam={stream:null,rec:null,chunks:[],blob:null,slot:null,t0:0,timer:null,mime:'',lock:null};
+  function camMime(){
+    if(!window.MediaRecorder)return '';
+    var t=['video/mp4;codecs=avc1.640028','video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];
+    for(var i=0;i<t.length;i++){try{if(MediaRecorder.isTypeSupported(t[i]))return t[i];}catch(e){}}
+    return '';
+  }
+  function camEl(id){return document.getElementById(id);}
+  function camState(st){
+    var d=camEl('cam');d.dataset.state=st;
+    camEl('camRec').classList.toggle('hidden',st==='review');
+    camEl('camRec').classList.toggle('on',st==='rec');
+    camEl('camRec').setAttribute('aria-label',st==='rec'?'Opname stoppen':'Opname starten');
+    camEl('camReview').classList.toggle('hidden',st!=='review');
+    camEl('camLive').classList.toggle('hidden',st==='review');
+    camEl('camPlay').classList.toggle('hidden',st!=='review');
+    camEl('camClose').textContent=st==='rec'?'Weggooien':'Annuleren';
+  }
+  function camMsg(t){camEl('camMsg').textContent=t||'';}
+  function fmtT(s){s=Math.max(0,Math.floor(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
+  async function openCam(slot,title){
+    if(busy){setStatus('Wacht tot het uploaden klaar is.','err');return;}
+    cam.slot=slot;cam.blob=null;camEl('camTitle').textContent=title;camMsg('');
+    var d=camEl('cam');d.classList.remove('hidden');document.body.classList.add('camopen');
+    camState('live');camEl('camTime').textContent='0:00';
+    try{
+      cam.stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}}});
+      var v=camEl('camLive');v.srcObject=cam.stream;await v.play().catch(function(){});
+      var st=cam.stream.getVideoTracks()[0].getSettings();
+      camEl('camRes').textContent=(st.width&&st.height)?Math.max(st.width,st.height)+'×'+Math.min(st.width,st.height):'';
+      if(st.width&&st.height&&st.height>st.width)camMsg('Houd de telefoon dwars voor een breed beeld.');
+    }catch(e){
+      camMsg(e&&e.name==='NotAllowedError'?'De camera mag niet gebruikt worden. Sta de camera toe voor deze website (Instellingen › Safari › Camera) of kies "Uit bibliotheek".':'De camera start niet. Kies "Uit bibliotheek" om een filmpje te kiezen.');
+      camEl('camRec').classList.add('hidden');
+    }
+  }
+  function stopStream(){if(cam.stream){cam.stream.getTracks().forEach(function(t){t.stop();});cam.stream=null;}camEl('camLive').srcObject=null;}
+  function closeCam(){
+    clearInterval(cam.timer);
+    if(cam.rec&&cam.rec.state!=='inactive'){cam.rec.onstop=null;try{cam.rec.stop();}catch(e){}}
+    cam.rec=null;cam.chunks=[];cam.blob=null;stopStream();
+    var pv=camEl('camPlay');if(pv.src){URL.revokeObjectURL(pv.src);pv.removeAttribute('src');pv.load();}
+    if(cam.lock){cam.lock.release().catch(function(){});cam.lock=null;}
+    camEl('cam').classList.add('hidden');document.body.classList.remove('camopen');
+  }
+  function startRec(){
+    cam.mime=camMime();
+    if(!cam.mime||!cam.stream){camMsg('Opnemen lukt niet in deze browser. Kies "Uit bibliotheek".');return;}
+    cam.chunks=[];
+    try{cam.rec=new MediaRecorder(cam.stream,{mimeType:cam.mime,videoBitsPerSecond:CAM_BPS});}
+    catch(e){try{cam.rec=new MediaRecorder(cam.stream);cam.mime=cam.rec.mimeType||cam.mime;}catch(e2){camMsg('Opnemen lukt niet in deze browser. Kies "Uit bibliotheek".');return;}}
+    cam.rec.ondataavailable=function(e){if(e.data&&e.data.size)cam.chunks.push(e.data);};
+    cam.rec.onstop=function(){
+      clearInterval(cam.timer);
+      var type=(cam.rec&&cam.rec.mimeType||cam.mime).indexOf('mp4')>=0?'video/mp4':'video/webm';
+      cam.blob=new Blob(cam.chunks,{type:type});cam.chunks=[];
+      stopStream();
+      var pv=camEl('camPlay');pv.src=URL.createObjectURL(cam.blob);pv.load();
+      camEl('camSize').textContent=(cam.blob.size/1048576).toFixed(1)+' MB';
+      camState('review');camMsg('');
+      if(cam.lock){cam.lock.release().catch(function(){});cam.lock=null;}
+    };
+    cam.rec.start(1000);cam.t0=Date.now();camState('rec');camMsg('');
+    if(navigator.wakeLock&&navigator.wakeLock.request)navigator.wakeLock.request('screen').then(function(l){cam.lock=l;},function(){});
+    cam.timer=setInterval(function(){
+      var sec=(Date.now()-cam.t0)/1000;camEl('camTime').textContent=fmtT(sec);
+      if(sec>=CAM_MAX_SEC-10)camMsg('Nog '+Math.ceil(CAM_MAX_SEC-sec)+' seconden');
+      if(sec>=CAM_MAX_SEC&&cam.rec&&cam.rec.state==='recording')cam.rec.stop();
+    },250);
+  }
+  var CAM_OK=!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&window.MediaRecorder&&window.isSecureContext);
+  camEl('camRec').addEventListener('click',function(){
+    if(cam.rec&&cam.rec.state==='recording'){cam.rec.stop();return;}
+    startRec();
+  });
+  camEl('camClose').addEventListener('click',closeCam);
+  camEl('camAgain').addEventListener('click',function(){var sl=cam.slot,t=camEl('camTitle').textContent;closeCam();openCam(sl,t);});
+  camEl('camUse').addEventListener('click',function(){
+    var b=cam.blob,sl=cam.slot;if(!b)return;
+    var ext=b.type==='video/webm'?'webm':'mp4';
+    var f;try{f=new File([b],'opname-'+new Date().toTimeString().slice(0,5).replace(':','')+'.'+ext,{type:b.type});}catch(e){f=b;f.name='opname.'+ext;}
+    cam.blob=null;closeCam();addFiles([f],sl);
+  });
+  document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!camEl('cam').classList.contains('hidden'))closeCam();});
 
   /* ---------- opstarten ---------- */
   if(local.f)FIELDS.forEach(function(k){cur[k]=local.f[k]||'';});
