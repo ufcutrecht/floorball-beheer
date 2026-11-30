@@ -49,32 +49,42 @@
 
 <section aria-labelledby="h-camera">
   <h2 id="h-camera"><span class="no">1</span> Waar zet je de camera?</h2>
-  <svg class="court" viewBox="0 0 400 240" role="img" aria-label="Bovenaanzicht van een zaal met de beste camerapositie hoog in de hoek, een goede positie midden aan de lange zijde en te vermijden posities achter het doel en tegenover de ramen">
+  <svg class="court" viewBox="0 0 400 250" role="img" aria-label="Bovenaanzicht van een volle zaal. Eén groepje met doel is gemarkeerd; de beste camerapositie is hoog aan de zijlijn vlak bij dat groepje, zodat alleen dat groepje in beeld is. Te vermijden: ver weg in de hoek, achter het doel en tegenover de ramen.">
     <rect x="30" y="30" width="340" height="180" rx="4" fill="var(--court)" stroke="var(--line)" stroke-width="2"/>
     <rect x="40" y="40" width="320" height="160" fill="none" stroke="var(--court-line)" stroke-width="2"/>
     <line x1="200" y1="40" x2="200" y2="200" stroke="var(--court-line)" stroke-width="2"/>
-    <circle cx="200" cy="120" r="22" fill="none" stroke="var(--court-line)" stroke-width="2"/>
-    <rect x="44" y="108" width="10" height="24" fill="none" stroke="var(--ink)" stroke-width="2"/>
-    <rect x="346" y="108" width="10" height="24" fill="none" stroke="var(--ink)" stroke-width="2"/>
     <g stroke="var(--accent)" stroke-width="5" stroke-linecap="round">
       <line x1="90" y1="30" x2="130" y2="30"/><line x1="180" y1="30" x2="220" y2="30"/><line x1="270" y1="30" x2="310" y2="30"/>
     </g>
     <text x="200" y="20" text-anchor="middle" font-size="12" fill="var(--muted)" font-family="var(--body)">ramen</text>
-    <path d="M14 226 L120 120 M14 226 L200 196" stroke="var(--good)" stroke-width="1.5" stroke-dasharray="4 4" fill="none"/>
-    <path d="M14 226 L60 40 L370 40 L370 200 L170 214 Z" fill="var(--good)" opacity=".08"/>
-    <circle cx="14" cy="226" r="9" fill="var(--good)"/>
-    <text x="28" y="236" font-size="12" fill="var(--good)" font-weight="700" font-family="var(--body)">hoog in de hoek</text>
-    <circle cx="200" cy="222" r="8" fill="var(--mark)"/>
-    <text x="214" y="236" font-size="12" fill="var(--ink)" font-family="var(--body)">midden lange zijde, hoog</text>
+    <!-- andere groepjes -->
+    <g fill="var(--muted)" opacity=".45">
+      <circle cx="70" cy="70" r="4"/><circle cx="92" cy="86" r="4"/><circle cx="66" cy="96" r="4"/>
+      <circle cx="140" cy="150" r="4"/><circle cx="160" cy="170" r="4"/><circle cx="128" cy="176" r="4"/>
+      <circle cx="160" cy="70" r="4"/><circle cx="178" cy="92" r="4"/><circle cx="150" cy="100" r="4"/>
+      <circle cx="245" cy="65" r="4"/><circle cx="268" cy="80" r="4"/><circle cx="240" cy="90" r="4"/>
+    </g>
+    <rect x="44" y="108" width="10" height="24" fill="none" stroke="var(--ink)" stroke-width="2" opacity=".5"/>
+    <!-- jouw groepje met doel -->
+    <path d="M300 222 L232 118 L366 118 Z" fill="var(--good)" opacity=".14"/>
+    <path d="M300 222 L232 118 M300 222 L366 118" stroke="var(--good)" stroke-width="1.5" stroke-dasharray="4 4" fill="none"/>
+    <rect x="240" y="118" width="122" height="78" rx="6" fill="none" stroke="var(--good)" stroke-width="2"/>
+    <rect x="346" y="146" width="10" height="24" fill="none" stroke="var(--ink)" stroke-width="2"/>
+    <g fill="var(--accent)"><circle cx="268" cy="140" r="5"/><circle cx="300" cy="176" r="5"/><circle cx="318" cy="134" r="5"/></g>
+    <text x="246" y="132" font-size="11" fill="var(--good)" font-weight="700" font-family="var(--body)">jouw groepje</text>
+    <circle cx="300" cy="226" r="9" fill="var(--good)"/>
+    <text x="286" y="244" text-anchor="end" font-size="12" fill="var(--good)" font-weight="700" font-family="var(--body)">hoog, dichtbij, van opzij</text>
+    <!-- vermijden -->
     <g stroke="var(--bad)" stroke-width="3" stroke-linecap="round">
-      <line x1="380" y1="112" x2="392" y2="124"/><line x1="392" y1="112" x2="380" y2="124"/>
+      <line x1="10" y1="220" x2="22" y2="232"/><line x1="22" y1="220" x2="10" y2="232"/>
+      <line x1="380" y1="152" x2="392" y2="164"/><line x1="392" y1="152" x2="380" y2="164"/>
       <line x1="194" y1="46" x2="206" y2="58"/><line x1="206" y1="46" x2="194" y2="58"/>
     </g>
+    <text x="28" y="244" font-size="12" fill="var(--bad)" font-family="var(--body)">te ver weg</text>
   </svg>
   <ul class="legend">
-    <li><span class="dot" style="background:var(--good)"></span>Beste plek</li>
-    <li><span class="dot" style="background:var(--mark)"></span>Goed</li>
-    <li><span class="dot" style="background:var(--bad)"></span>Vermijden: achter het doel, tegen het licht in</li>
+    <li><span class="dot" style="background:var(--good)"></span>Beste plek: hoog aan de zijlijn, vlak bij jouw groepje</li>
+    <li><span class="dot" style="background:var(--bad)"></span>Vermijden: ver weg in de hoek, achter het doel, tegen het licht in</li>
   </ul>
   <ul class="tips">
     <li><b>Eén groepje in beeld.</b> Zijn er meer groepjes bezig, film er dan één, met het doel erbij. Ga zo dichtbij staan dat dat groepje het beeld vult; in een volle zaal zijn spelers anders te klein.</li>
