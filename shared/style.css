@@ -138,3 +138,9 @@ body.camopen{overflow:hidden}
 @media (orientation:landscape) and (max-height:500px){.cam{grid-template-columns:1fr auto;grid-template-rows:auto 1fr auto}
   .cam video{grid-row:1/4}.cam-top{grid-column:2}.cam-msg{grid-column:2}.cam-bar{grid-column:2;grid-template-columns:1fr;justify-items:center;align-content:center}
   .cam-bar > .cam-ghost{justify-self:center}.cam-rec,.cam-review{grid-column:1}.cam-review{flex-direction:column;justify-content:center}}
+.lens{display:inline-flex;gap:4px;background:rgba(255,255,255,.12);border-radius:999px;padding:3px}
+.lens button{font:700 14px var(--body);color:#fff;background:transparent;border:0;border-radius:999px;padding:6px 10px;min-width:44px;justify-content:center}
+.lens button.on{background:#fff;color:#111}
+.lens.dim{opacity:.4}
+.cam-top{flex-wrap:wrap}
+.cam-res{overflow-wrap:anywhere}
