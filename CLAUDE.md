@@ -56,6 +56,12 @@ Met `-d '{"id":"<oefening-id>"}'` voor één oefening. De functie wist alleen fi
 met status `verwerkt`, laat de beschrijving staan en zet in `data.filmpjesGewist` wat er gewist is.
 Meld Remco daarna hoeveel oefeningen, filmpjes en MB (`bytes`) er zijn opgeruimd.
 
+Vraagt Remco om de verwerkte oefeningen helemaal te verwijderen ("verwijder de verwerkte
+oefeningen"), ruim dan eerst de filmpjes op zoals hierboven en verwijder daarna de rijen:
+`delete from public.film_oefeningen where status = 'verwerkt' returning id, data->>'naam';`
+Doe dit alleen op zijn verzoek en noem welke oefeningen er weg zijn. De oefeningen zelf staan dan
+nog gewoon in floorball-training.
+
 ## Testen
 
 Open de gewijzigde pagina's met `python3 -m http.server` en Playwright op ≈400 px en desktop,
