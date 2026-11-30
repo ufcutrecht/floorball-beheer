@@ -143,7 +143,7 @@
     <h3 id="formTitle">Nieuwe oefening</h3>
     <span class="muted" id="progress" aria-live="polite"></span>
   </div>
-  <p class="muted" style="margin:0">Maak per opname een kort filmpje, liefst korter dan anderhalve minuut. Een opname is afgevinkt zodra het filmpje erin staat. "Opnemen" opent de camera in de app, in volle HD; een opname stopt vanzelf na 90 seconden. Met "Uit bibliotheek" kies je een filmpje dat je al hebt, maar de iPhone maakt dat vaak kleiner.</p>
+  <p class="muted" style="margin:0">Eén goed filmpje van de rustige ronde is genoeg; op tempo en varianten zijn optioneel. Een opname is afgevinkt zodra het filmpje erin staat. "Opnemen" opent de camera in de app, in volle HD; een opname stopt vanzelf na 90 seconden. Met "Uit bibliotheek" kies je een filmpje dat je al hebt, maar de iPhone maakt dat vaak kleiner.</p>
   <ol class="shots" id="shots"></ol>
 </section>
 
@@ -210,14 +210,13 @@
   var GROUPS=['O10','O12','O14','O18','Gymles groep 3–6','Gymles groep 7–8'];
   var FIELDS=['app','naam','spelers','veld','materiaal','opstelling','verloop','wissel','regels','varianten','punten'];
   var SLOTS=[
-    {key:'Lege opstelling',tag:'5–10 sec',title:'De lege opstelling',hint:'Pionnen, doeltjes, startplekken, nog zonder spelers. Zeg hoe groot het veld is, bijvoorbeeld "halve zaal".'},
-    {key:'Rustige ronde',tag:'± 30 sec',title:'Eén rustige ronde',hint:'Wie start waar, waar gaat de bal heen, waar sluit je na je beurt aan.'},
-    {key:'Op tempo',tag:'30–90 sec',title:'De oefening op tempo',hint:'Zoals hij echt gespeeld wordt, met doorwisselen.'},
-    {key:'Variant',tag:'per variant',title:'Varianten',hint:'Elke variant als eigen filmpje: moeilijker of makkelijker, extra regel, andere afwerking. Niet verplicht.',multi:true}
+    {key:'Rustige ronde',tag:'verplicht · ± 30 sec',title:'Eén rustige ronde',hint:'Laat iedereen eerst 3 seconden stilstaan op de startplek, dan één volledige ronde rustig spelen: wie start waar, waar gaat de bal heen, waar sluit je na je beurt aan.',must:true},
+    {key:'Op tempo',tag:'optioneel · 30–90 sec',title:'De oefening op tempo',hint:'Zoals hij echt gespeeld wordt, met doorwisselen. Mag ook in een zin in de beschrijving.'},
+    {key:'Variant',tag:'optioneel · per variant',title:'Varianten',hint:'Alleen als een variant echt anders loopt. Een kleine aanpassing schrijf je gewoon op.',multi:true}
   ];
   var MAX=50*1024*1024,TARGET=44*1024*1024;
   var $=function(id){return document.getElementById(id);};
-  function slotOf(l){return SLOTS.some(function(s){return s.key===l;})?l:'Variant';}
+  function slotOf(l){if(l==='Lege opstelling')return 'Rustige ronde';return SLOTS.some(function(s){return s.key===l;})?l:'Variant';}
   var ls={get:function(k,d){try{var v=localStorage.getItem(k);return v==null?d:JSON.parse(v);}catch(e){return d;}},
           set:function(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}},
           del:function(k){try{localStorage.removeItem(k);}catch(e){}}};
@@ -445,12 +444,12 @@
     return li;
   }
   function renderShots(){
-    var ol=$('shots');ol.textContent='';var doneMain=0,variants=0;
+    var ol=$('shots');ol.textContent='';var mustDone=false,tempo=0,variants=0;
     SLOTS.forEach(function(s,si){
       var vids=cur.videos.filter(function(x){return slotOf(x.label)===s.key;});
       var pend=pending.filter(function(p){return p.slot===s.key;});
       var mk='shot'+si,done=online?vids.length>0:!!(local.c&&local.c[mk]);
-      if(s.multi)variants=online?vids.length:(done?1:0);else if(done)doneMain++;
+      if(s.multi)variants=online?vids.length:(done?1:0);else if(s.must)mustDone=done;else if(done)tempo=1;
       var li=document.createElement('li');li.className='shot'+(done?' done':'');
       var head=document.createElement('div');head.className='shot-head';
       if(online){var tk=document.createElement('span');tk.className='tick';tk.setAttribute('aria-hidden','true');tk.innerHTML=CHECK;head.appendChild(tk);}
@@ -489,7 +488,7 @@
       }
       ol.appendChild(li);
     });
-    $('progress').textContent=doneMain+' van 3 opnames klaar'+(variants?', '+variants+(variants===1?' variant':' varianten'):'');
+    $('progress').textContent=(mustDone?'Rustige ronde klaar':'Rustige ronde nog filmen')+(tempo?', op tempo klaar':'')+(variants?', '+variants+(variants===1?' variant':' varianten'):'');
     refreshUrls();
   }
 

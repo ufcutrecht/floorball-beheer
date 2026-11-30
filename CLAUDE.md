@@ -11,7 +11,7 @@ De oefeningen zelf staan niet hier maar in `ufcutrecht/floorball-training` (zie 
 | Pad | Wat |
 | --- | --- |
 | `index.html` | Startpagina: inloggen, tegels naar de onderdelen, snelle links (scores, apps, reviewlijsten). |
-| `filmen/` | "Oefening filmen": filmpjes per opname (lege opstelling, rustige ronde, op tempo, varianten) en een beschrijving per oefening, opgeslagen in Supabase (tabel `film_oefeningen`, besloten opslagbak `filmpjes`). "Opnemen" gebruikt een eigen camera in de pagina (getUserMedia + MediaRecorder, 1920×1080, 4 Mbit/s, max. 90 s), omdat de iPhone filmpjes die via een bestandskiezer binnenkomen verkleint tot 480×360. "Uit bibliotheek" blijft als reserve. |
+| `filmen/` | "Oefening filmen": filmpjes per opname (rustige ronde verplicht en beginnend met 3 seconden stilstaan op de startplek; op tempo en varianten optioneel; oude label "Lege opstelling" telt als rustige ronde) en een beschrijving per oefening, opgeslagen in Supabase (tabel `film_oefeningen`, besloten opslagbak `filmpjes`). "Opnemen" gebruikt een eigen camera in de pagina (getUserMedia + MediaRecorder, 1920×1080, 4 Mbit/s, max. 90 s), omdat de iPhone filmpjes die via een bestandskiezer binnenkomen verkleint tot 480×360. "Uit bibliotheek" blijft als reserve. |
 | `shared/auth.js` | Inloggen bij Supabase (e-mail en wachtwoord), `FBAuth.api(...)` voor verzoeken met de sessie. Een element met `data-login` krijgt vanzelf het inlogvak. |
 | `shared/config.js` | Supabase-adres en publishable key, dezelfde als in floorball-training (mag openbaar). |
 | `shared/style.css` | Opmaak, in de kleuren van ufcutrecht.nl (grijze achtergrond, donkere kopbalk met blauwe streep, blauwe links, witte blokken); licht en donker via de variabelen in `:root`. |
