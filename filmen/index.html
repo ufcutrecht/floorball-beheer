@@ -660,7 +660,9 @@
   function showRes(){
     var tr=camTrack();if(!tr)return;var st=tr.getSettings();
     var res=(st.width&&st.height)?Math.max(st.width,st.height)+'×'+Math.min(st.width,st.height):'';
-    camEl('camRes').textContent=res+(tr.label?' · '+tr.label:'');
+    var z=(cam.lensMode==='zoom'&&st.zoom)?' · zoom '+String(Math.round(st.zoom*100)/100).replace('.',',')+'×':'';
+    var how=cam.lensMode==='zoom'?' (zoom)':(cam.lensMode==='device'?' (lens)':'');
+    camEl('camRes').textContent=res+(tr.label?' · '+tr.label:'')+z+how;
     if(st.width&&st.height&&st.height>st.width)camMsg('Houd de telefoon dwars voor een breed beeld.');
   }
   async function setupLens(){
