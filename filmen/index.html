@@ -16,8 +16,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
 <script src="../shared/config.js"></script>
-<script src="../shared/auth.js?v=18"></script>
-<link rel="stylesheet" href="../shared/style.css?v=18">
+<script src="../shared/auth.js?v=19"></script>
+<link rel="stylesheet" href="../shared/style.css?v=19">
 </head>
 <body>
 <div class="wrap">
@@ -144,7 +144,7 @@
     <h3 id="formTitle">Nieuwe oefening</h3>
     <span class="muted" id="progress" aria-live="polite"></span>
   </div>
-  <p class="muted" style="margin:0">Eén goed filmpje van de rustige ronde is genoeg; op tempo en varianten zijn optioneel. Een opname is afgevinkt zodra het filmpje erin staat. "Opnemen" opent de camera in de app, in volle HD; een opname stopt vanzelf na 90 seconden. Met "Uit bibliotheek" kies je een filmpje dat je al hebt, maar de iPhone maakt dat vaak kleiner.</p>
+  <p class="muted" style="margin:0">Eén goed filmpje van de rustige ronde is genoeg; op tempo en varianten zijn optioneel. Een opname is afgevinkt zodra het filmpje erin staat. "Opnemen" opent de camera in de app, in volle HD; houd een opname op 30 seconden, na 45 seconden stopt hij vanzelf. Met "Uit bibliotheek" kies je een filmpje dat je met de Camera-app hebt gemaakt.</p>
   <ol class="shots" id="shots"></ol>
 </section>
 
@@ -212,7 +212,7 @@
   var FIELDS=['app','naam','spelers','veld','materiaal','opstelling','verloop','wissel','regels','varianten','punten'];
   var SLOTS=[
     {key:'Rustige ronde',tag:'verplicht · ± 30 sec',title:'Eén rustige ronde',hint:'Laat iedereen eerst 3 seconden stilstaan op de startplek, dan één volledige ronde rustig spelen: wie start waar, waar gaat de bal heen, waar sluit je na je beurt aan.',must:true},
-    {key:'Op tempo',tag:'optioneel · 30–90 sec',title:'De oefening op tempo',hint:'Zoals hij echt gespeeld wordt, met doorwisselen. Mag ook in een zin in de beschrijving.'},
+    {key:'Op tempo',tag:'optioneel · tot 30 sec',title:'De oefening op tempo',hint:'Zoals hij echt gespeeld wordt, met doorwisselen. Mag ook in een zin in de beschrijving.'},
     {key:'Variant',tag:'optioneel · per variant',title:'Varianten',hint:'Alleen als een variant echt anders loopt. Een kleine aanpassing schrijf je gewoon op.',multi:true}
   ];
   var MAX=50*1024*1024,TARGET=44*1024*1024;
@@ -608,7 +608,7 @@
 
 
   /* ---------- eigen camera: opnemen in volle HD, zonder dat de iPhone verkleint ---------- */
-  var CAM_MAX_SEC=90, CAM_BPS=4000000;   // 90 s × 4 Mbit/s ≈ 45 MB, onder de grens van 50 MB
+  var CAM_MAX_SEC=45, CAM_BPS=8000000;   // 45 s × 8 Mbit/s ≈ 45 MB, onder de grens van 50 MB
   var cam={stream:null,rec:null,chunks:[],blob:null,slot:null,t0:0,timer:null,mime:'',lock:null};
   function camMime(){
     if(!window.MediaRecorder)return '';
