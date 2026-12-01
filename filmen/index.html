@@ -710,8 +710,28 @@
      (zonder opname bezig), dan start de camera opnieuw zodat het beeld liggend wordt. */
   var rotT=null;
   function screenLandscape(){return window.innerWidth>window.innerHeight;}
+  function reattach(){
+    var v=camEl('camLive');if(!cam.stream||v.classList.contains('hidden'))return;
+    v.srcObject=null;v.srcObject=cam.stream;v.play().catch(function(){});
+  }
+  async function restartIfBlack(){
+    var v=camEl('camLive');
+    if(camEl('cam').classList.contains('hidden')||!cam.stream||camEl('cam').dataset.state!=='live')return;
+    if(v.videoWidth>0&&!v.paused&&v.readyState>=2)return;
+    var dev=camTrack()?camTrack().getSettings().deviceId:null,z=camLensNow();
+    try{
+      cam.stream.getTracks().forEach(function(t){t.stop();});
+      await startStream(cam.lensMode==='device'?dev:null);
+      if(cam.lensMode==='zoom'&&z==='0.5')await setLens('0.5',true);
+    }catch(e){camMsg('De camera start niet opnieuw. Sluit het camerascherm en open het weer.');}
+    markLens();showRes();
+  }
   function onRotate(){
     clearTimeout(rotT);
+    if(camEl('camMsg').textContent.indexOf('dwars')>=0)camMsg('');
+    reattach();                       // Safari laat het beeld na draaien soms zwart; opnieuw koppelen helpt
+    setTimeout(reattach,300);
+    setTimeout(restartIfBlack,1500);  // nog steeds zwart: camera opnieuw starten
     rotT=setTimeout(async function(){
       if(camEl('cam').classList.contains('hidden')||!cam.stream)return;
       if(cam.rec&&cam.rec.state==='recording'){camMsg('Draai de telefoon niet tijdens het opnemen.');return;}
@@ -730,6 +750,7 @@
   }
   window.addEventListener('resize',onRotate);
   window.addEventListener('orientationchange',onRotate);
+  if(screen.orientation&&screen.orientation.addEventListener)screen.orientation.addEventListener('change',onRotate);
   camEl('camLens').addEventListener('click',function(e){
     var b=e.target.closest('button');if(!b||b.disabled)return;
     if(cam.rec&&cam.rec.state==='recording')return;
