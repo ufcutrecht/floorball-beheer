@@ -16,8 +16,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
 <script src="../shared/config.js"></script>
-<script src="../shared/auth.js?v=17"></script>
-<link rel="stylesheet" href="../shared/style.css?v=17">
+<script src="../shared/auth.js?v=18"></script>
+<link rel="stylesheet" href="../shared/style.css?v=18">
 </head>
 <body>
 <div class="wrap">
@@ -122,6 +122,7 @@
     <li><b>Eén groepje in beeld.</b> Zijn er meer groepjes bezig, film er dan één, met het doel erbij. Ga zo dichtbij staan dat dat groepje het beeld vult; in een volle zaal zijn spelers anders te klein.</li>
     <li><b>Hoog en van opzij.</b> Tribune, balkon of bovenin het wandrek, schuin op het groepje. Van boven zie je de looplijnen zoals in de tekening.</li>
     <li><b>Liggend en stil.</b> Houd de telefoon dwars, op een statief of klem, en beweeg niet mee.</li>
+    <li><b>Lens.</b> 1× voor een groepje, 2× als het groepje verder weg staat, 0,5× alleen voor een partij over het hele veld. Richt op het groepje, niet op de vloer ervoor.</li>
     <li><b>Niet tegenover de ramen</b>, anders worden de spelers donkere silhouetten.</li>
   </ul>
 </section>
@@ -185,7 +186,7 @@
 </div>
 
 <div class="cam hidden" id="cam" role="dialog" aria-modal="true" aria-labelledby="camTitle" data-state="live">
-  <div class="cam-top"><b id="camTitle">Opname</b><span class="lens hidden" id="camLens" role="group" aria-label="Lens"><button type="button" data-z="0.5">0,5×</button><button type="button" data-z="1">1×</button></span><span id="camRes" class="cam-res"></span><span id="camTime" class="cam-time">0:00</span></div>
+  <div class="cam-top"><b id="camTitle">Opname</b><span class="lens hidden" id="camLens" role="group" aria-label="Lens"><button type="button" data-z="0.5">0,5×</button><button type="button" data-z="1">1×</button><button type="button" data-z="2">2×</button></span><span id="camRes" class="cam-res"></span><span id="camTime" class="cam-time">0:00</span></div>
   <video id="camLive" playsinline muted autoplay></video>
   <video id="camPlay" class="hidden" playsinline controls></video>
   <p class="cam-msg" id="camMsg" role="status"></p>
@@ -669,23 +670,26 @@
     cam.lensMode=null;cam.uw=null;cam.wide=null;
     var tr=camTrack();if(!tr)return;
     var caps={};try{caps=tr.getCapabilities?tr.getCapabilities():{};}catch(e){}
-    if(caps.zoom&&caps.zoom.min<=0.6){cam.lensMode='zoom';cam.zoomMin=caps.zoom.min;}
+    if(caps.zoom&&(caps.zoom.min<=0.6||caps.zoom.max>=2)){cam.lensMode='zoom';cam.zoomMin=caps.zoom.min;cam.zoomMax=caps.zoom.max;}
     else{
       try{
         var vids=(await navigator.mediaDevices.enumerateDevices()).filter(function(d){return d.kind==='videoinput';});
         var UW=/ultra|ultragroothoek/i, OTHER=/tele|dual|triple|dubbel|drievoud|front|voor|facetime|desk|bureau/i, BACK=/back|achter/i;
         cam.uw=vids.filter(function(d){return UW.test(d.label);})[0]||null;
         cam.wide=vids.filter(function(d){return BACK.test(d.label)&&!UW.test(d.label)&&!OTHER.test(d.label);})[0]||null;
-        if(cam.uw&&cam.wide)cam.lensMode='device';
+        cam.tele=vids.filter(function(d){return /tele/i.test(d.label)&&!/dual|dubbel|triple|drievoud/i.test(d.label);})[0]||null;
+        if(cam.wide&&(cam.uw||cam.tele))cam.lensMode='device';
       }catch(e){}
     }
     camEl('camLens').classList.toggle('hidden',!cam.lensMode);
+    var has={'0.5':cam.lensMode==='zoom'?cam.zoomMin<=0.6:!!cam.uw,'1':true,'2':cam.lensMode==='zoom'?cam.zoomMax>=2:!!cam.tele};
+    Array.prototype.forEach.call(camEl('camLens').querySelectorAll('button'),function(b){b.classList.toggle('hidden',!has[b.dataset.z]);});
     markLens();
   }
   function camLensNow(){
     var tr=camTrack();if(!tr)return '1';var st=tr.getSettings();
-    if(cam.lensMode==='zoom')return (st.zoom&&st.zoom<0.9)?'0.5':'1';
-    if(cam.lensMode==='device')return (cam.uw&&st.deviceId===cam.uw.deviceId)?'0.5':'1';
+    if(cam.lensMode==='zoom')return (st.zoom&&st.zoom<0.9)?'0.5':((st.zoom&&st.zoom>=1.8)?'2':'1');
+    if(cam.lensMode==='device')return (cam.uw&&st.deviceId===cam.uw.deviceId)?'0.5':((cam.tele&&st.deviceId===cam.tele.deviceId)?'2':'1');
     return '1';
   }
   function markLens(){
@@ -695,9 +699,10 @@
   async function setLens(z,quiet){
     try{
       if(cam.lensMode==='zoom'){
-        await camTrack().applyConstraints({advanced:[{zoom:z==='0.5'?Math.max(cam.zoomMin,0.5):1}]});
+        var zv=z==='0.5'?Math.max(cam.zoomMin,0.5):(z==='2'?Math.min(cam.zoomMax||2,2):1);
+        await camTrack().applyConstraints({advanced:[{zoom:zv}]});
       }else if(cam.lensMode==='device'){
-        var dev=z==='0.5'?cam.uw:cam.wide;
+        var dev=z==='0.5'?cam.uw:(z==='2'?cam.tele:cam.wide);if(!dev)dev=cam.wide;
         if(cam.stream)cam.stream.getTracks().forEach(function(t){t.stop();});
         await startStream(dev.deviceId);
       }
@@ -722,7 +727,7 @@
     try{
       cam.stream.getTracks().forEach(function(t){t.stop();});
       await startStream(cam.lensMode==='device'?dev:null);
-      if(cam.lensMode==='zoom'&&z==='0.5')await setLens('0.5',true);
+      if(cam.lensMode==='zoom'&&z!=='1')await setLens(z,true);
     }catch(e){camMsg('De camera start niet opnieuw. Sluit het camerascherm en open het weer.');}
     markLens();showRes();
   }
@@ -743,7 +748,7 @@
       try{
         cam.stream.getTracks().forEach(function(t){t.stop();});
         await startStream(cam.lensMode==='device'?dev:null);
-        if(cam.lensMode==='zoom'&&z==='0.5')await setLens('0.5',true);
+        if(cam.lensMode==='zoom'&&z!=='1')await setLens(z,true);
       }catch(e){camMsg('De camera start niet opnieuw. Sluit het camerascherm en open het weer.');}
       markLens();showRes();
     },500);
