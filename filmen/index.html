@@ -662,7 +662,8 @@
     var z=(cam.lensMode==='zoom'&&st.zoom)?' · zoom '+String(Math.round(st.zoom*100)/100).replace('.',',')+'×':'';
     var how=cam.lensMode==='zoom'?' (zoom)':(cam.lensMode==='device'?' (lens)':'');
     camEl('camRes').textContent=res+(tr.label?' · '+tr.label:'')+z+how;
-    if(st.width&&st.height&&st.height>st.width)camMsg('Houd de telefoon dwars voor een breed beeld.');
+    if(st.width&&st.height&&st.height>st.width)camMsg(screenLandscape()?'Het beeld blijft staand: zet de rotatievergrendeling van je iPhone uit (Bedieningspaneel, slotje met pijl).':'Draai de telefoon dwars voor een breed beeld.');
+    else if(camEl('camMsg').textContent.indexOf('dwars')>=0||camEl('camMsg').textContent.indexOf('rotatie')>=0)camMsg('');
   }
   async function setupLens(){
     cam.lensMode=null;cam.uw=null;cam.wide=null;
@@ -705,6 +706,30 @@
       if(!cam.stream){try{await startStream(null);}catch(e2){}}}
     markLens();showRes();
   }
+  /* Draaien: Safari levert staande beelden zolang het scherm staand is. Draait de telefoon
+     (zonder opname bezig), dan start de camera opnieuw zodat het beeld liggend wordt. */
+  var rotT=null;
+  function screenLandscape(){return window.innerWidth>window.innerHeight;}
+  function onRotate(){
+    clearTimeout(rotT);
+    rotT=setTimeout(async function(){
+      if(camEl('cam').classList.contains('hidden')||!cam.stream)return;
+      if(cam.rec&&cam.rec.state==='recording'){camMsg('Draai de telefoon niet tijdens het opnemen.');return;}
+      if(camEl('cam').dataset.state!=='live')return;
+      var st=camTrack().getSettings();
+      var frameLandscape=st.width&&st.height?st.width>st.height:null;
+      if(frameLandscape===screenLandscape())return;
+      var dev=st.deviceId,z=camLensNow();
+      try{
+        cam.stream.getTracks().forEach(function(t){t.stop();});
+        await startStream(cam.lensMode==='device'?dev:null);
+        if(cam.lensMode==='zoom'&&z==='0.5')await setLens('0.5',true);
+      }catch(e){camMsg('De camera start niet opnieuw. Sluit het camerascherm en open het weer.');}
+      markLens();showRes();
+    },500);
+  }
+  window.addEventListener('resize',onRotate);
+  window.addEventListener('orientationchange',onRotate);
   camEl('camLens').addEventListener('click',function(e){
     var b=e.target.closest('button');if(!b||b.disabled)return;
     if(cam.rec&&cam.rec.state==='recording')return;
