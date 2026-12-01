@@ -17,7 +17,7 @@ De oefeningen zelf staan niet hier maar in `ufcutrecht/floorball-training` (zie 
 | `shared/style.css` | Opmaak, in de kleuren van ufcutrecht.nl (grijze achtergrond, donkere kopbalk met blauwe streep, blauwe links, witte blokken); licht en donker via de variabelen in `:root`. |
 | `supabase/filmen.sql` | Database-opzet voor het filmen, met de stappen die je daarna in Supabase doet. |
 | `supabase/functions/filmpjes-opruimen/` | Edge Function die de filmpjes van verwerkte oefeningen wist (zie "Filmpjes opruimen"). Na een wijziging opnieuw uitrollen via de Supabase-connector. |
-| `sw.js` | Offline-app. Cachenaam begint met `ufc-beheer-`, want de andere apps op hetzelfde domein ruimen `floorball-…` caches op. Hoog `CACHE` op bij elke wijziging aan html, js of css. |
+| `sw.js` | Offline-app. Cachenaam begint met `ufc-beheer-`, want de andere apps op hetzelfde domein ruimen `floorball-…` caches op. Hoog `CACHE` op bij elke wijziging aan html, js of css, en zet hetzelfde nummer achter `?v=` bij `shared/style.css` en `shared/auth.js` in de html-pagina's, zodat de iPhone geen oude opmaak blijft gebruiken. |
 | `icons/` | UFC-logo met "BEHEER" eronder. |
 
 ## Een gefilmde oefening verwerken
