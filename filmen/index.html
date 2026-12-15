@@ -16,8 +16,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
 <script src="../shared/config.js"></script>
-<script src="../shared/auth.js?v=19"></script>
-<link rel="stylesheet" href="../shared/style.css?v=19">
+<script src="../shared/auth.js?v=20"></script>
+<link rel="stylesheet" href="../shared/style.css?v=20">
 </head>
 <body>
 <div class="wrap">
@@ -538,12 +538,29 @@
     try{await el.play();el.pause();}catch(e){}
     await seek(el,0);ctx.drawImage(el,0,0,w,h);
     var stopped=new Promise(function(r){rec.onstop=r;}),ended=new Promise(function(r){el.onended=r;});
-    rec.start(1000);await el.play();
+    /* Hapert het afspelen, dan staat de opname stil, anders komt er stilstaand beeld in het filmpje.
+       Elke 150 ms kijken of het afspelen nog vooruitgaat; zo niet, opname pauzeren tot het weer loopt. */
+    var lastT=-1,paused=false,recMs=0,runFrom=0,hidden=false;
+    var onVis=function(){if(document.hidden)hidden=true;};document.addEventListener('visibilitychange',onVis);
+    rec.start(1000);runFrom=performance.now();await el.play();
+    var guard=setInterval(function(){
+      if(el.ended||rec.state==='inactive')return;
+      var t=el.currentTime,moving=t>lastT+0.01;lastT=t;
+      if(!moving&&!paused&&rec.state==='recording'){rec.pause();paused=true;recMs+=performance.now()-runFrom;}
+      else if(moving&&paused&&rec.state==='paused'){ctx.drawImage(el,0,0,w,h);rec.resume();paused=false;runFrom=performance.now();}
+      if(el.paused&&!el.ended){el.play().catch(function(){});}
+    },150);
     var draw=function(){ctx.drawImage(el,0,0,w,h);onp(Math.min(1,el.currentTime/dur));
       if(!el.ended){if(el.requestVideoFrameCallback)el.requestVideoFrameCallback(draw);else requestAnimationFrame(draw);}};
-    draw();await ended;ctx.drawImage(el,0,0,w,h);
-    await new Promise(function(r){setTimeout(r,300);});
-    rec.stop();await stopped;stream.getTracks().forEach(function(t){t.stop();});
+    try{
+      draw();await ended;ctx.drawImage(el,0,0,w,h);
+      if(paused&&rec.state==='paused'){rec.resume();paused=false;runFrom=performance.now();}
+      await new Promise(function(r){setTimeout(r,300);});
+      recMs+=performance.now()-runFrom;
+      rec.stop();await stopped;
+    }finally{clearInterval(guard);document.removeEventListener('visibilitychange',onVis);stream.getTracks().forEach(function(t){t.stop();});}
+    /* Controle: de opname mag niet duidelijk langer zijn dan het origineel. */
+    if(hidden||recMs/1000>dur*1.15+2)throw new Error('Verkleinen ging niet goed (het afspelen haperde). Houd het scherm aan en probeer het opnieuw, of film een korter stuk.');
     return new Blob(chunks,{type:mime.indexOf('video/mp4')===0?'video/mp4':'video/webm'});
   }
 
@@ -566,7 +583,8 @@
       var vtype=/webm/.test(type)||/\.webm$/.test(name)?'video/webm':(/quicktime/.test(type)||/\.mov$/.test(name)?'video/quicktime':'video/mp4');
       var known=/mp4|quicktime|webm|m4v/.test(type)||/\.(mp4|mov|m4v|webm)$/.test(name);
       var blob=file;
-      if(!known||file.size>MAX*0.96){
+      /* Tot 50 MB (de grens van de opslag) gaat het filmpje ongewijzigd mee; alleen grotere of onbekende bestanden worden verkleind. */
+      if(!known||file.size>MAX){
         p.set('Verkleinen… houd het scherm aan',0);
         blob=await shrink(el,function(f){p.set('Verkleinen… '+Math.round(f*100)+'%, houd het scherm aan',f);});
         vtype=blob.type;
