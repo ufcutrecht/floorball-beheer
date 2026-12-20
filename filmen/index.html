@@ -16,8 +16,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
 <script src="../shared/config.js"></script>
-<script src="../shared/auth.js?v=21"></script>
-<link rel="stylesheet" href="../shared/style.css?v=21">
+<script src="../shared/auth.js?v=22"></script>
+<link rel="stylesheet" href="../shared/style.css?v=22">
 </head>
 <body>
 <div class="wrap">
@@ -144,7 +144,7 @@
     <h3 id="formTitle">Nieuwe oefening</h3>
     <span class="muted" id="progress" aria-live="polite"></span>
   </div>
-  <p class="muted" style="margin:0">Eén goed filmpje van de rustige ronde is genoeg; op tempo en varianten zijn optioneel. Een opname is afgevinkt zodra het filmpje erin staat. "Opnemen" opent de camera in de app, in volle HD; houd een opname op 30 seconden, na een minuut stopt hij vanzelf. Met "Uit bibliotheek" kies je een filmpje dat je met de Camera-app hebt gemaakt.</p>
+  <p class="muted" style="margin:0">Eén goed filmpje van de rustige ronde is genoeg; op tempo en varianten zijn optioneel. Een opname is afgevinkt zodra het filmpje erin staat. "Opnemen" opent de camera in de app, in volle HD; houd een opname op 30 seconden, na een minuut stopt hij vanzelf. "Opnieuw opnemen" vervangt het vorige filmpje van die opname zodra het nieuwe binnen is; bij varianten komt er steeds een bij. Met "Uit bibliotheek" kies je een filmpje dat je met de Camera-app hebt gemaakt.</p>
   <ol class="shots" id="shots"></ol>
 </section>
 
@@ -286,7 +286,7 @@
   function title(){return v('naam')||(cur.id?'Oefening zonder naam':'Nieuwe oefening');}
   function renderAll(){$('formTitle').textContent=title();renderShots();renderButtons();renderText();renderList();}
 
-  var queue=Promise.resolve(),timer=null;
+  var queue=Promise.resolve(),timer=null,lastSaveOk=true;
   function setStatus(t,k){var s=$('status');s.textContent=t||'';s.className='status'+(k?' '+k:'');}
   function row(){
     var d={videos:cur.videos.map(function(x){return {path:x.path,label:x.label,name:x.name||'',sizeBytes:x.sizeBytes||0,seconds:x.seconds||0,type:x.type||''};})};
@@ -305,7 +305,7 @@
     setStatus('Opslaan…');
     queue=queue.then(function(){
       return api('/rest/v1/'+TABLE+'?on_conflict=id',{method:'POST',headers:{'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'},body:body});
-    }).then(function(){setStatus('Opgeslagen','ok');loadList();},function(e){setStatus(e.message&&/uitgelogd/.test(e.message)?e.message:'Opslaan mislukt. Controleer je verbinding en probeer het opnieuw.','err');});
+    }).then(function(){lastSaveOk=true;setStatus('Opgeslagen','ok');loadList();},function(e){lastSaveOk=false;setStatus(e.message&&/uitgelogd/.test(e.message)?e.message:'Opslaan mislukt. Controleer je verbinding en probeer het opnieuw.','err');});
     return queue;
   }
   FIELDS.forEach(function(k){
@@ -353,6 +353,15 @@
         });
         right.appendChild(b);
       }
+      if(st==='verwerkt'&&!pendingFor(e.id).length){
+        var del=document.createElement('button');del.type='button';del.className='danger small';del.textContent='Verwijderen';
+        del.setAttribute('aria-label',(e.naam||'Oefening zonder naam')+' verwijderen');
+        del.addEventListener('click',function(){
+          if(del.dataset.sure!=='1'){del.dataset.sure='1';del.textContent='Zeker? Tik nogmaals';return;}
+          del.disabled=true;removeExercise(e);
+        });
+        right.appendChild(del);
+      }
       li.appendChild(info);li.appendChild(right);ul.appendChild(li);
     });
   }
@@ -397,15 +406,21 @@
   });
   $('del').addEventListener('click',function(){$('delConfirm').classList.remove('hidden');$('delNo').focus();});
   $('delNo').addEventListener('click',function(){$('delConfirm').classList.add('hidden');});
-  $('delYes').addEventListener('click',async function(){
-    $('delConfirm').classList.add('hidden');
-    if(!cur.id||!online)return;
+  /* Oefening met filmpjes verwijderen (de open oefening, of een verwerkte uit de lijst). */
+  async function removeExercise(e){
+    if(!e||!e.id||!online)return;
     try{
-      var paths=cur.videos.map(function(x){return x.path;}).filter(Boolean);
+      var paths=(e.videos||[]).map(function(x){return x.path;}).filter(Boolean);
       if(paths.length)await api('/storage/v1/object/'+BUCKET,{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({prefixes:paths})});
-      await api('/rest/v1/'+TABLE+'?id=eq.'+encodeURIComponent(cur.id),{method:'DELETE'});
-      cur=blank();toForm();setStatus('Oefening verwijderd','ok');loadList();
-    }catch(e){setStatus('Verwijderen mislukt. Probeer het opnieuw.','err');}
+      await api('/rest/v1/'+TABLE+'?id=eq.'+encodeURIComponent(e.id),{method:'DELETE'});
+      exercises=exercises.filter(function(x){return x.id!==e.id;});
+      if(e.id===cur.id){clearTimeout(timer);cur=blank();toForm();}else renderList();
+      setStatus('"'+(e.naam||'Oefening zonder naam')+'" verwijderd','ok');loadList();
+    }catch(err){setStatus('Verwijderen mislukt. Probeer het opnieuw.','err');renderList();}
+  }
+  $('delYes').addEventListener('click',function(){
+    $('delConfirm').classList.add('hidden');
+    removeExercise(cur);
   });
 
   /* ---------- tekst ---------- */
@@ -547,7 +562,7 @@
     var drop=document.createElement('button');drop.type='button';drop.className='danger small';drop.textContent='Weggooien';
     acts.appendChild(again);if(o.fromCam)acts.appendChild(keep);acts.appendChild(drop);
     meta.appendChild(t);meta.appendChild(bar);meta.appendChild(acts);li.appendChild(ph);li.appendChild(meta);
-    var p={el:li,key:o.key,exId:o.exId,slot:o.slot,file:o.file,fromCam:!!o.fromCam,state:'new',
+    var p={el:li,key:o.key,exId:o.exId,slot:o.slot,file:o.file,fromCam:!!o.fromCam,replace:!!o.replace,state:'new',
       set:function(msg,frac,err){t.textContent=msg;t.className=err?'status err':'';fill.style.width=Math.round((frac||0)*100)+'%';
         bar.classList.toggle('hidden',!!err);acts.classList.toggle('hidden',!err);
         if(!err){drop.dataset.sure='';drop.textContent='Weggooien';}}};
@@ -584,7 +599,7 @@
       p.state='busy';
       try{
         var r=await handle(p.file,p.slot,p.exId,p);
-        await attach(p.exId,r);
+        await attach(p.exId,r,p.replace);
         var k=pending.indexOf(p);if(k>=0)pending.splice(k,1);
         p.state='done';
         if(p.fromCam)idb.del(p.key);
@@ -593,15 +608,33 @@
     busy--;renderShots();renderButtons();renderText();renderList();keepAwake();
   }
   /* Filmpje bij de oefening zetten: de open oefening via save(), een andere direct in de database. */
-  async function attach(exId,r){
-    if(exId===cur.id){cur.videos.push(r);await save(true);return;}
+  /* Bij de rustige ronde en "op tempo" vervangt een nieuw filmpje het vorige van die opname;
+     het oude bestand gaat pas weg als de oefening met het nieuwe filmpje is opgeslagen. */
+  function swap(list,r,replace){
+    var old=[];
+    var keep=(list||[]).filter(function(x){var same=replace&&slotOf(x.label)===slotOf(r.label);if(same&&x.path)old.push(x.path);return !same;});
+    keep.push(r);return {videos:keep,old:old};
+  }
+  function dropFiles(paths){
+    if(!paths.length)return;
+    paths.forEach(function(k){delete urls[k];});
+    api('/storage/v1/object/'+BUCKET,{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({prefixes:paths})}).catch(function(){});
+  }
+  async function attach(exId,r,replace){
+    if(exId===cur.id){
+      var sw=swap(cur.videos,r,replace);cur.videos=sw.videos;
+      await save(true);
+      if(lastSaveOk)dropFiles(sw.old);
+      return;
+    }
     var q='/rest/v1/'+TABLE+'?id=eq.'+encodeURIComponent(exId);
     var rows=await api(q+'&select=data');
     var d=(rows&&rows[0]&&rows[0].data)||{};
-    d.videos=(Array.isArray(d.videos)?d.videos:[]).concat([r]);
+    var sw2=swap(Array.isArray(d.videos)?d.videos:[],r,replace);d.videos=sw2.videos;
     await api('/rest/v1/'+TABLE+'?on_conflict=id',{method:'POST',headers:{'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'},
       body:JSON.stringify(rows&&rows[0]?{id:exId,data:d,updated_at:new Date().toISOString()}:{id:exId,data:d,status:'concept',updated_at:new Date().toISOString()})});
     var e=exercises.filter(function(x){return x.id===exId;})[0];if(e)e.videos=d.videos;
+    dropFiles(sw2.old);
     loadList();
   }
   /* Scherm aan houden zolang er geüpload wordt: gaat de iPhone op slot, dan breekt Safari de upload af. */
@@ -636,7 +669,7 @@
     items.forEach(function(o){
       if(pending.some(function(p){return p.key===o.id;}))return;
       var f=o.blob;try{f=new File([o.blob],o.name,{type:o.type||o.blob.type});}catch(e){}
-      var p=pendingItem({key:o.id,exId:o.exId,slot:o.slot,file:f,fromCam:true,name:o.name});
+      var p=pendingItem({key:o.id,exId:o.exId,slot:o.slot,file:f,fromCam:true,replace:o.replace!==false&&!SLOTS.some(function(s){return s.key===o.slot&&s.multi;}),name:o.name});
       p.state='err';
     });
     if(!cur.id&&!hasContent()){
@@ -753,10 +786,12 @@
     fromForm();
     /* De oefening meteen opslaan, zodat het filmpje er later altijd bij kan, ook als je intussen een andere opent. */
     if(!cur.id){cur.id=newId();await save(true,true);}
+    var replace=!SLOTS.some(function(s){return s.key===slot&&s.multi;});
+    var had=cur.videos.some(function(x){return slotOf(x.label)===slot;});
     for(var i=0;i<files.length;i++){
       var f=files[i],key='w-'+Date.now()+'-'+i+'-'+String(Math.random()).slice(2,8);
-      if(fromCam)await idb.put({id:key,exId:cur.id,slot:slot,blob:f,name:f.name||'opname',type:f.type||'',t:Date.now()});
-      enqueue(pendingItem({key:key,exId:cur.id,slot:slot,file:f,fromCam:!!fromCam,name:f.name||'filmpje'}));
+      if(fromCam)await idb.put({id:key,exId:cur.id,slot:slot,replace:replace,blob:f,name:f.name||'opname',type:f.type||'',t:Date.now()});
+      enqueue(pendingItem({key:key,exId:cur.id,slot:slot,file:f,fromCam:!!fromCam,replace:replace,name:(f.name||'filmpje')+(replace&&had?' · vervangt het vorige':'')}));
     }
     renderShots();
   }
