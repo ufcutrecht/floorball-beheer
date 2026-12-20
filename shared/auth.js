@@ -22,23 +22,47 @@ window.FBAuth = (function () {
     auth = { access: j.access_token, refresh: j.refresh_token, exp: Date.now() + (j.expires_in || 3600) * 1000, email: (j.user && j.user.email) || (auth && auth.email) || "" };
     store();
   }
+  function stored() { try { return JSON.parse(localStorage.getItem(AKEY) || "null"); } catch (e) { return null; } }
+  /* Een ander tabblad (of de app op het beginscherm) kan intussen vernieuwd hebben: dan die sessie overnemen. */
+  function adopt() { var s = stored(); if (s && auth && s.refresh !== auth.refresh && s.exp > auth.exp) { auth = s; return true; } return false; }
+  window.addEventListener("storage", function (e) {
+    if (e.key !== AKEY) return;
+    var was = !!auth; auth = stored();
+    if (!!auth !== was) emit();
+  });
   function signOut() {
-    if (auth && auth.access) fetch(BASE + "/auth/v1/logout", { method: "POST", headers: { apikey: KEY, Authorization: "Bearer " + auth.access } }).catch(function () {});
+    /* scope=local: alleen dit apparaat uitloggen, niet ook je telefoon of andere tabbladen elders */
+    if (auth && auth.access) fetch(BASE + "/auth/v1/logout?scope=local", { method: "POST", headers: { apikey: KEY, Authorization: "Bearer " + auth.access } }).catch(function () {});
     auth = null; store(); emit();
   }
   async function token() {
     if (!auth) throw new Error("Je bent niet ingelogd.");
-    if (Date.now() > auth.exp - 60000) {
-      try { await grant("refresh_token", { refresh_token: auth.refresh }); }
-      catch (e) { if (e.status === 400 || e.status === 401) signOut(); throw e; }
-    }
+    if (Date.now() > auth.exp - 60000) await refresh();
+    if (!auth) throw new Error("Je bent uitgelogd. Log opnieuw in.");
     return auth.access;
+  }
+  /* Vernieuwen gebeurt in één tabblad tegelijk (Web Locks). Supabase geeft bij elke vernieuwing een
+     nieuwe sleutel en weigert daarna de oude; twee tabbladen tegelijk zouden elkaar anders uitloggen. */
+  async function refresh() {
+    var run = async function () {
+      adopt();
+      if (!auth || Date.now() <= auth.exp - 60000) return;
+      try { await grant("refresh_token", { refresh_token: auth.refresh }); }
+      catch (e) {
+        if (adopt()) return;                       // een ander tabblad was net eerder
+        if (e.status === 400 || e.status === 401) signOut();
+        throw e;
+      }
+    };
+    if (navigator.locks && navigator.locks.request) return navigator.locks.request("ufc-beheer-auth", run);
+    return run();
   }
   async function api(path, opt) {
     opt = opt || {};
     var h = { apikey: KEY, Authorization: "Bearer " + (await token()) };
     for (var k in (opt.headers || {})) h[k] = opt.headers[k];
     var r = await fetch(BASE + path, { method: opt.method || "GET", headers: h, body: opt.body });
+    if (r.status === 401 && adopt()) return api(path, opt);   // ander tabblad had al een nieuwe sleutel
     if (r.status === 401) { signOut(); throw Object.assign(new Error("Je bent uitgelogd. Log opnieuw in."), { status: 401 }); }
     if (!r.ok) { var t = await r.text().catch(function () { return ""; }); throw Object.assign(new Error(t || ("fout " + r.status)), { status: r.status }); }
     var tx = await r.text(); return tx ? JSON.parse(tx) : null;

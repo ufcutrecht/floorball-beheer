@@ -16,8 +16,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
 <script src="../shared/config.js"></script>
-<script src="../shared/auth.js?v=20"></script>
-<link rel="stylesheet" href="../shared/style.css?v=20">
+<script src="../shared/auth.js?v=21"></script>
+<link rel="stylesheet" href="../shared/style.css?v=21">
 </head>
 <body>
 <div class="wrap">
@@ -144,7 +144,7 @@
     <h3 id="formTitle">Nieuwe oefening</h3>
     <span class="muted" id="progress" aria-live="polite"></span>
   </div>
-  <p class="muted" style="margin:0">Eén goed filmpje van de rustige ronde is genoeg; op tempo en varianten zijn optioneel. Een opname is afgevinkt zodra het filmpje erin staat. "Opnemen" opent de camera in de app, in volle HD; houd een opname op 30 seconden, na 45 seconden stopt hij vanzelf. Met "Uit bibliotheek" kies je een filmpje dat je met de Camera-app hebt gemaakt.</p>
+  <p class="muted" style="margin:0">Eén goed filmpje van de rustige ronde is genoeg; op tempo en varianten zijn optioneel. Een opname is afgevinkt zodra het filmpje erin staat. "Opnemen" opent de camera in de app, in volle HD; houd een opname op 30 seconden, na een minuut stopt hij vanzelf. Met "Uit bibliotheek" kies je een filmpje dat je met de Camera-app hebt gemaakt.</p>
   <ol class="shots" id="shots"></ol>
 </section>
 
@@ -176,6 +176,7 @@
     <button type="button" class="danger small" id="delYes">Ja, verwijderen</button>
     <button type="button" class="ghost small" id="delNo">Annuleren</button>
   </div>
+  <p class="status err hidden" id="linkNote"></p>
   <p class="status" id="status" role="status"></p>
   <p class="muted" style="margin:0">Na "Insturen" zeg je in de chat met Claude: "verwerk de nieuwe oefeningen". Claude haalt de beschrijving en de filmpjes dan zelf op.</p>
   <details>
@@ -246,7 +247,7 @@
     online=true;
     $('loginOut').classList.add('hidden');$('offline').classList.add('hidden');$('exWrap').classList.remove('hidden');
     if(local.f&&!cur.id&&FIELDS.some(function(k){return (local.f[k]||'').trim();})){save(true).then(function(){local.f=null;saveLocal();});}
-    loadList();renderAll();
+    loadList().then(restoreWaiting);renderAll();
   }
   function signedOut(){
     online=false;
@@ -293,12 +294,12 @@
     if(cur.links){d.links=cur.links;d.linksTot=cur.linksTot||null;}
     return {id:cur.id,data:d,status:cur.status,updated_at:new Date().toISOString()};
   }
-  function save(now){
+  function save(now,force){
     fromForm();
     if(!online){local.f={};FIELDS.forEach(function(k){local.f[k]=cur[k];});saveLocal();return Promise.resolve();}
     clearTimeout(timer);
     if(!now){timer=setTimeout(function(){save(true);},1200);return Promise.resolve();}
-    if(!hasContent())return Promise.resolve();
+    if(!hasContent()&&!force)return Promise.resolve();
     if(!cur.id)cur.id=newId();
     var body=JSON.stringify(row());
     setStatus('Opslaan…');
@@ -314,9 +315,9 @@
   $('naam').addEventListener('input',function(){$('formTitle').textContent=title();});
 
   /* ---------- lijst ---------- */
-  var listBusy=false;
+  var listBusy=false,listAgain=false;
   async function loadList(){
-    if(!online||listBusy)return;listBusy=true;
+    if(!online)return;if(listBusy){listAgain=true;return;}listBusy=true;
     try{
       var rows=await api('/rest/v1/'+TABLE+'?select=id,data,status,updated_at&order=updated_at.desc&limit=100');
       exercises=(rows||[]).map(function(r){var d=r.data||{};var o={id:r.id,status:r.status,updatedAt:r.updated_at,videos:Array.isArray(d.videos)?d.videos:[]};FIELDS.forEach(function(k){o[k]=typeof d[k]==='string'?d[k]:'';});if(d.links&&typeof d.links==='object'){o.links=d.links;o.linksTot=d.linksTot||null;}return o;});
@@ -325,6 +326,7 @@
       renderList();
     }catch(e){setStatus('Je oefeningen konden niet geladen worden.','err');}
     listBusy=false;
+    if(listAgain){listAgain=false;return loadList();}
   }
   function fmtDate(t){try{return new Date(t).toLocaleDateString('nl-NL',{day:'numeric',month:'short'});}catch(e){return '';}}
   function renderList(){
@@ -335,15 +337,17 @@
       var info=document.createElement('div');info.className='info';
       var n=document.createElement('span');n.className='name';n.textContent=e.naam||'Oefening zonder naam';
       var m=document.createElement('span');m.className='muted';var vc=e.videos.length;
-      m.textContent=[e.app,vc+(vc===1?' filmpje':' filmpjes'),fmtDate(e.updatedAt)].filter(Boolean).join(' · ');
+      var wt=pendingFor(e.id).length;
+      m.textContent=[e.app,vc+(vc===1?' filmpje':' filmpjes'),wt?wt+' wacht op upload':'',fmtDate(e.updatedAt)].filter(Boolean).join(' · ');
       info.appendChild(n);info.appendChild(m);
+      var ln=linkWarn(e);if(ln){var w=document.createElement('span');w.className='status err';w.style.margin='0';w.textContent=ln;info.appendChild(w);}
       var right=document.createElement('div');right.className='btns';right.style.gap='8px';
       var st=['concept','ingestuurd','verwerkt'].indexOf(e.status)>=0?e.status:'concept';
       var chip=document.createElement('span');chip.className='chip '+st;chip.textContent=st;right.appendChild(chip);
       if(e.id!==cur.id){
-        var b=document.createElement('button');b.type='button';b.className='ghost small';b.textContent='Openen';b.disabled=busy>0;
+        var b=document.createElement('button');b.type='button';b.className='ghost small';b.textContent='Openen';
         b.addEventListener('click',function(){
-          if(busy)return;save(true);
+          save(true);
           cur=JSON.parse(JSON.stringify(e));toForm();setStatus('');
           $('formTitle').scrollIntoView({behavior:'smooth',block:'start'});
         });
@@ -357,10 +361,21 @@
   function renderButtons(){
     $('send').classList.toggle('hidden',!online);
     $('send').textContent=cur.status==='concept'?'Insturen':(cur.status==='verwerkt'?'Verwerkt in de app':'Opnieuw insturen');
-    $('send').disabled=busy>0||cur.status==='verwerkt';
+    var up=uploading(cur.id);
+    $('send').disabled=up>0||cur.status==='verwerkt';
     $('done').classList.toggle('hidden',!(online&&cur.id&&cur.status==='ingestuurd'));
     $('del').classList.toggle('hidden',!(online&&cur.id));
-    $('newEx').disabled=busy>0;
+    $('del').disabled=pendingFor(cur.id).length>0;
+    var ln=online?linkWarn(cur):'';$('linkNote').textContent=ln?ln+' Tik op "Opnieuw insturen" voor nieuwe links.':'';$('linkNote').classList.toggle('hidden',!ln);
+  }
+  function uploading(id){return pending.filter(function(p){return p.exId===id&&(p.state==='wait'||p.state==='busy');}).length;}
+  /* Ingestuurde oefening waarvan de links naar de filmpjes (7 dagen geldig) bijna of al verlopen zijn. */
+  function linkWarn(e){
+    if(!e||e.status!=='ingestuurd'||!e.linksTot||!(e.videos&&e.videos.length))return '';
+    var d=(new Date(e.linksTot).getTime()-Date.now())/864e5;
+    if(!isFinite(d)||d>2)return '';
+    if(d<=0)return 'Links naar de filmpjes zijn verlopen.';
+    return 'Links naar de filmpjes verlopen '+(d<1?'binnen 24 uur':'binnen 2 dagen')+'.';
   }
   /* Insturen: links naar de filmpjes (7 dagen geldig) opslaan in de oefening, zodat Claude
      ze via de Supabase-koppeling zelf kan ophalen, en de status op "ingestuurd" zetten. */
@@ -372,12 +387,13 @@
       cur.linksTot=new Date(Date.now()+7*24*3600*1000).toISOString();
       cur.status='ingestuurd';
       await save(true);renderButtons();renderList();
+      $('linkNote').classList.add('hidden');
       setStatus('Ingestuurd. Zeg in de chat met Claude: "verwerk de nieuwe oefeningen".','ok');
     }catch(e){setStatus('Insturen mislukt. Controleer je verbinding en probeer het opnieuw.','err');renderButtons();}
   });
   $('done').addEventListener('click',function(){cur.status='verwerkt';renderButtons();save(true);});
   $('newEx').addEventListener('click',function(){
-    if(busy)return;save(true);cur=blank();toForm();setStatus('');$('formTitle').scrollIntoView({behavior:'smooth',block:'start'});
+    save(true);cur=blank();toForm();setStatus('');$('formTitle').scrollIntoView({behavior:'smooth',block:'start'});
   });
   $('del').addEventListener('click',function(){$('delConfirm').classList.remove('hidden');$('delNo').focus();});
   $('delNo').addEventListener('click',function(){$('delConfirm').classList.add('hidden');});
@@ -417,7 +433,31 @@
     return m;
   }
   /* ---------- filmpjes per opname ---------- */
+  /* Wachtende opnames: een camera-opname gaat eerst in IndexedDB op de telefoon en blijft daar
+     tot het uploaden gelukt is. Mislukt het, of sluit Safari de pagina, dan is de opname niet weg. */
+  var idb=(function(){
+    var dbp=null;
+    function db(){
+      if(!window.indexedDB)return Promise.reject(new Error('geen opslag'));
+      if(!dbp)dbp=new Promise(function(res,rej){
+        var r=indexedDB.open('ufc-beheer-filmen',1);
+        r.onupgradeneeded=function(){r.result.createObjectStore('wacht',{keyPath:'id'});};
+        r.onsuccess=function(){res(r.result);};r.onerror=function(){dbp=null;rej(r.error);};
+      });
+      return dbp;
+    }
+    function tx(mode,fn){return db().then(function(d){return new Promise(function(res,rej){
+      var t=d.transaction('wacht',mode),out=fn(t.objectStore('wacht'));
+      t.oncomplete=function(){res(out&&out.result);};t.onerror=t.onabort=function(){rej(t.error);};
+    });});}
+    return {
+      put:function(o){return tx('readwrite',function(s){s.put(o);}).then(function(){return true;},function(){return false;});},
+      del:function(id){return tx('readwrite',function(s){s.delete(id);}).catch(function(){});},
+      all:function(){return tx('readonly',function(s){return s.getAll();}).then(function(a){return a||[];},function(){return [];});}
+    };
+  })();
   var pending=[];
+  function pendingFor(id){return pending.filter(function(p){return p.exId===id;});}
   var CHECK='<svg viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.2 3L13 4.5"/></svg>';
   async function refreshUrls(){
     var need=cur.videos.map(function(x){return x.path;}).filter(function(p){return p&&!urls[p];});
@@ -448,7 +488,7 @@
     var ol=$('shots');ol.textContent='';var mustDone=false,tempo=0,variants=0;
     SLOTS.forEach(function(s,si){
       var vids=cur.videos.filter(function(x){return slotOf(x.label)===s.key;});
-      var pend=pending.filter(function(p){return p.slot===s.key;});
+      var pend=pending.filter(function(p){return p.slot===s.key&&p.exId===cur.id;});
       var mk='shot'+si,done=online?vids.length>0:!!(local.c&&local.c[mk]);
       if(s.multi)variants=online?vids.length:(done?1:0);else if(s.must)mustDone=done;else if(done)tempo=1;
       var li=document.createElement('li');li.className='shot'+(done?' done':'');
@@ -493,15 +533,119 @@
     refreshUrls();
   }
 
-  function pendingItem(name){
+  /* Een filmpje dat wacht, uploadt of mislukt is. Mislukt het, dan blijft het staan met
+     "Opnieuw proberen", "Bewaar op telefoon" (alleen camera-opnames) en "Weggooien". */
+  function pendingItem(o){
     var li=document.createElement('li');li.className='vid';
-    var ph=document.createElement('div');ph.className='ph';ph.textContent=name;
+    var ph=document.createElement('div');ph.className='ph';ph.textContent=o.name||'filmpje';
     var meta=document.createElement('div');meta.className='meta';
     var t=document.createElement('span');
     var bar=document.createElement('div');bar.className='bar';var fill=document.createElement('i');bar.appendChild(fill);
-    meta.appendChild(t);meta.appendChild(bar);li.appendChild(ph);li.appendChild(meta);
-    var p={el:li,set:function(msg,frac,err){t.textContent=msg;t.className=err?'status err':'';fill.style.width=Math.round((frac||0)*100)+'%';bar.classList.toggle('hidden',!!err);}};
-    p.set('Wachten…',0);return p;
+    var acts=document.createElement('div');acts.className='btns hidden';
+    var again=document.createElement('button');again.type='button';again.className='primary small';again.textContent='Opnieuw proberen';
+    var keep=document.createElement('button');keep.type='button';keep.className='ghost small';keep.textContent='Bewaar op telefoon';
+    var drop=document.createElement('button');drop.type='button';drop.className='danger small';drop.textContent='Weggooien';
+    acts.appendChild(again);if(o.fromCam)acts.appendChild(keep);acts.appendChild(drop);
+    meta.appendChild(t);meta.appendChild(bar);meta.appendChild(acts);li.appendChild(ph);li.appendChild(meta);
+    var p={el:li,key:o.key,exId:o.exId,slot:o.slot,file:o.file,fromCam:!!o.fromCam,state:'new',
+      set:function(msg,frac,err){t.textContent=msg;t.className=err?'status err':'';fill.style.width=Math.round((frac||0)*100)+'%';
+        bar.classList.toggle('hidden',!!err);acts.classList.toggle('hidden',!err);
+        if(!err){drop.dataset.sure='';drop.textContent='Weggooien';}}};
+    again.addEventListener('click',function(){enqueue(p);});
+    keep.addEventListener('click',function(){keepOnPhone(p.file);});
+    drop.addEventListener('click',function(){
+      if(drop.dataset.sure!=='1'){drop.dataset.sure='1';drop.textContent=o.fromCam?'Opname kwijt. Zeker?':'Zeker?';return;}
+      var k=pending.indexOf(p);if(k>=0)pending.splice(k,1);
+      if(p.fromCam)idb.del(p.key);
+      renderShots();renderButtons();renderList();
+    });
+    pending.push(p);
+    return p;
+  }
+  /* Bewaar op telefoon: deelvenster (daar staat "Bewaar video"), anders downloaden. */
+  function keepOnPhone(file){
+    var f=file;
+    try{if(navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f]}).catch(function(){});return;}}catch(e){}
+    var a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name||'opname.mp4';
+    document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(a.href);},60000);
+  }
+
+  /* Uploadrij: één filmpje tegelijk, zodat je ondertussen gewoon verder kunt filmen,
+     ook bij een andere oefening. Elk filmpje onthoudt bij welke oefening het hoort. */
+  var upChain=Promise.resolve();
+  function enqueue(p){
+    if(p.state==='wait'||p.state==='busy')return;
+    p.state='wait';p.set('Wachten op de vorige upload…',0);
+    busy++;renderButtons();renderList();keepAwake();
+    upChain=upChain.then(function(){return runOne(p);});
+  }
+  async function runOne(p){
+    if(pending.indexOf(p)>=0){
+      p.state='busy';
+      try{
+        var r=await handle(p.file,p.slot,p.exId,p);
+        await attach(p.exId,r);
+        var k=pending.indexOf(p);if(k>=0)pending.splice(k,1);
+        p.state='done';
+        if(p.fromCam)idb.del(p.key);
+      }catch(e){p.state='err';p.set(errText(e),0,true);}
+    }
+    busy--;renderShots();renderButtons();renderText();renderList();keepAwake();
+  }
+  /* Filmpje bij de oefening zetten: de open oefening via save(), een andere direct in de database. */
+  async function attach(exId,r){
+    if(exId===cur.id){cur.videos.push(r);await save(true);return;}
+    var q='/rest/v1/'+TABLE+'?id=eq.'+encodeURIComponent(exId);
+    var rows=await api(q+'&select=data');
+    var d=(rows&&rows[0]&&rows[0].data)||{};
+    d.videos=(Array.isArray(d.videos)?d.videos:[]).concat([r]);
+    await api('/rest/v1/'+TABLE+'?on_conflict=id',{method:'POST',headers:{'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'},
+      body:JSON.stringify(rows&&rows[0]?{id:exId,data:d,updated_at:new Date().toISOString()}:{id:exId,data:d,status:'concept',updated_at:new Date().toISOString()})});
+    var e=exercises.filter(function(x){return x.id===exId;})[0];if(e)e.videos=d.videos;
+    loadList();
+  }
+  /* Scherm aan houden zolang er geüpload wordt: gaat de iPhone op slot, dan breekt Safari de upload af. */
+  var upLock=null,upLocking=false;
+  function keepAwake(){
+    if(busy>0){
+      if(upLock||upLocking||!navigator.wakeLock||!navigator.wakeLock.request||document.visibilityState!=='visible')return;
+      upLocking=true;
+      navigator.wakeLock.request('screen').then(function(l){
+        upLocking=false;upLock=l;
+        l.addEventListener('release',function(){if(upLock===l)upLock=null;});
+        if(busy===0)keepAwake();
+      },function(){upLocking=false;});
+    }else if(upLock){var l=upLock;upLock=null;l.release().catch(function(){});}
+  }
+  document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')keepAwake();});
+  /* Weg uit de pagina terwijl er nog iets uploadt of wacht: eerst waarschuwen. */
+  window.addEventListener('beforeunload',function(e){
+    if(busy>0||pending.some(function(p){return !p.fromCam&&p.state==='err';})){e.preventDefault();e.returnValue='';}
+  });
+  /* Verbinding terug: mislukte uploads vanzelf opnieuw proberen. */
+  window.addEventListener('online',function(){
+    if(!online)return;
+    pending.filter(function(p){return p.state==='err';}).forEach(enqueue);
+  });
+  /* Na opnieuw openen van de pagina: wachtende camera-opnames terugzetten en uploaden. */
+  var restored=false;
+  async function restoreWaiting(){
+    if(restored||!online)return;restored=true;
+    var items=(await idb.all()).sort(function(a,b){return a.t-b.t;});
+    if(!items.length)return;
+    items.forEach(function(o){
+      if(pending.some(function(p){return p.key===o.id;}))return;
+      var f=o.blob;try{f=new File([o.blob],o.name,{type:o.type||o.blob.type});}catch(e){}
+      var p=pendingItem({key:o.id,exId:o.exId,slot:o.slot,file:f,fromCam:true,name:o.name});
+      p.state='err';
+    });
+    if(!cur.id&&!hasContent()){
+      var id=items[0].exId,e=exercises.filter(function(x){return x.id===id;})[0];
+      cur=e?JSON.parse(JSON.stringify(e)):Object.assign(blank(),{id:id});toForm();
+    }
+    setStatus(items.length+(items.length===1?' opname was':' opnames waren')+' nog niet geüpload. Die gaan nu alsnog.','ok');
+    pending.filter(function(p){return p.state==='err';}).forEach(enqueue);
+    renderAll();
   }
   function loadVideo(file){
     return new Promise(function(res,rej){
@@ -576,7 +720,7 @@
       x.send(blob);
     });});
   }
-  async function handle(file,slot,p){
+  async function handle(file,slot,exId,p){
     var el=await loadVideo(file);
     try{
       var dur=el.duration||0,type=(file.type||'').toLowerCase(),name=(file.name||'').toLowerCase();
@@ -592,9 +736,9 @@
       }
       var ext=vtype==='video/webm'?'webm':(vtype==='video/quicktime'?'mov':'mp4');
       var slug=slot.toLowerCase().replace(/[^a-z]+/g,'-');
-      var path=cur.id+'/'+Date.now()+'-'+slug+'.'+ext;
-      p.set('Uploaden… 0%',0);
-      await upload(path,blob,vtype,function(f){p.set('Uploaden… '+Math.round(f*100)+'%',f);});
+      var path=exId+'/'+Date.now()+'-'+slug+'.'+ext;
+      p.set('Uploaden… 0% · houd de app open',0);
+      await upload(path,blob,vtype,function(f){p.set('Uploaden… '+Math.round(f*100)+'% · houd de app open',f);});
       return {path:path,label:slot,name:file.name||'',sizeBytes:blob.size,seconds:dur,type:vtype};
     }finally{cleanup(el);}
   }
@@ -604,30 +748,24 @@
     if(e&&e.status)return 'Uploaden mislukt ('+e.status+'). Probeer het opnieuw.';
     return (e&&e.message)||'Er ging iets mis. Probeer het opnieuw.';
   }
-  async function addFiles(files,slot){
+  async function addFiles(files,slot,fromCam){
     if(!files.length||!online)return;
     fromForm();
-    if(!cur.id)cur.id=newId();
-    var items=files.map(function(f){var p=pendingItem(f.name||'filmpje');p.slot=slot;pending.push(p);return p;});
-    busy++;renderButtons();renderList();renderShots();
+    /* De oefening meteen opslaan, zodat het filmpje er later altijd bij kan, ook als je intussen een andere opent. */
+    if(!cur.id){cur.id=newId();await save(true,true);}
     for(var i=0;i<files.length;i++){
-      var p=items[i];
-      try{
-        var r=await handle(files[i],slot,p);
-        cur.videos.push(r);pending.splice(pending.indexOf(p),1);
-        await save(true);renderShots();renderText();
-      }catch(e){
-        p.set(errText(e),0,true);
-        (function(pp){setTimeout(function(){var k=pending.indexOf(pp);if(k>=0){pending.splice(k,1);renderShots();}},12000);})(p);
-      }
+      var f=files[i],key='w-'+Date.now()+'-'+i+'-'+String(Math.random()).slice(2,8);
+      if(fromCam)await idb.put({id:key,exId:cur.id,slot:slot,blob:f,name:f.name||'opname',type:f.type||'',t:Date.now()});
+      enqueue(pendingItem({key:key,exId:cur.id,slot:slot,file:f,fromCam:!!fromCam,name:f.name||'filmpje'}));
     }
-    busy--;renderButtons();renderList();
+    renderShots();
   }
 
 
   /* ---------- eigen camera: opnemen in volle HD, zonder dat de iPhone verkleint ---------- */
-  var CAM_MAX_SEC=45, CAM_BPS=8000000;   // 45 s × 8 Mbit/s ≈ 45 MB, onder de grens van 50 MB
-  var cam={stream:null,rec:null,chunks:[],blob:null,slot:null,t0:0,timer:null,mime:'',lock:null};
+  var CAM_MAX_SEC=60, CAM_BPS=6000000;   // 60 s × 6 Mbit/s ≈ 45 MB, onder de grens van 50 MB
+  var CAM_MAX_BYTES=46*1024*1024;        // houdt de telefoon zich niet aan de bitrate, dan stopt de opname bij 46 MB
+  var cam={stream:null,rec:null,chunks:[],bytes:0,blob:null,slot:null,t0:0,timer:null,mime:'',lock:null};
   function camMime(){
     if(!window.MediaRecorder)return '';
     var t=['video/mp4;codecs=avc1.640028','video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];
@@ -650,7 +788,6 @@
   function camMsg(t){camEl('camMsg').textContent=t||'';}
   function fmtT(s){s=Math.max(0,Math.floor(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
   async function openCam(slot,title){
-    if(busy){setStatus('Wacht tot het uploaden klaar is.','err');return;}
     cam.slot=slot;cam.blob=null;camEl('camTitle').textContent=title;camMsg('');
     var d=camEl('cam');d.classList.remove('hidden');document.body.classList.add('camopen');
     camState('live');camEl('camTime').textContent='0:00';
@@ -794,7 +931,12 @@
     cam.chunks=[];
     try{cam.rec=new MediaRecorder(cam.stream,{mimeType:cam.mime,videoBitsPerSecond:CAM_BPS});}
     catch(e){try{cam.rec=new MediaRecorder(cam.stream);cam.mime=cam.rec.mimeType||cam.mime;}catch(e2){camMsg('Opnemen lukt niet in deze browser. Kies "Uit bibliotheek".');return;}}
-    cam.rec.ondataavailable=function(e){if(e.data&&e.data.size)cam.chunks.push(e.data);};
+    cam.bytes=0;
+    cam.rec.ondataavailable=function(e){
+      if(!e.data||!e.data.size)return;
+      cam.chunks.push(e.data);cam.bytes+=e.data.size;
+      if(cam.bytes>=CAM_MAX_BYTES&&cam.rec&&cam.rec.state==='recording'){cam.full=true;cam.rec.stop();}
+    };
     cam.rec.onstop=function(){
       clearInterval(cam.timer);
       var type=(cam.rec&&cam.rec.mimeType||cam.mime).indexOf('mp4')>=0?'video/mp4':'video/webm';
@@ -802,10 +944,10 @@
       stopStream();
       var pv=camEl('camPlay');pv.src=URL.createObjectURL(cam.blob);pv.load();
       camEl('camSize').textContent=(cam.blob.size/1048576).toFixed(1)+' MB';
-      camState('review');camMsg('');
+      camState('review');camMsg(cam.full?'Gestopt: het filmpje is bijna 50 MB, de grens van de opslag.':'');
       if(cam.lock){cam.lock.release().catch(function(){});cam.lock=null;}
     };
-    cam.rec.start(1000);cam.t0=Date.now();camState('rec');camMsg('');
+    cam.full=false;cam.rec.start(1000);cam.t0=Date.now();camState('rec');camMsg('');
     if(navigator.wakeLock&&navigator.wakeLock.request)navigator.wakeLock.request('screen').then(function(l){cam.lock=l;},function(){});
     cam.timer=setInterval(function(){
       var sec=(Date.now()-cam.t0)/1000;camEl('camTime').textContent=fmtT(sec);
@@ -824,7 +966,7 @@
     var b=cam.blob,sl=cam.slot;if(!b)return;
     var ext=b.type==='video/webm'?'webm':'mp4';
     var f;try{f=new File([b],'opname-'+new Date().toTimeString().slice(0,5).replace(':','')+'.'+ext,{type:b.type});}catch(e){f=b;f.name='opname.'+ext;}
-    cam.blob=null;closeCam();addFiles([f],sl);
+    cam.blob=null;closeCam();addFiles([f],sl,true);
   });
   document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!camEl('cam').classList.contains('hidden'))closeCam();});
 
