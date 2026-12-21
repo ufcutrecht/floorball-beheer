@@ -16,8 +16,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
 <script src="../shared/config.js"></script>
-<script src="../shared/auth.js?v=22"></script>
-<link rel="stylesheet" href="../shared/style.css?v=22">
+<script src="../shared/auth.js?v=23"></script>
+<link rel="stylesheet" href="../shared/style.css?v=23">
 </head>
 <body>
 <div class="wrap">
@@ -288,11 +288,12 @@
 
   var queue=Promise.resolve(),timer=null,lastSaveOk=true;
   function setStatus(t,k){var s=$('status');s.textContent=t||'';s.className='status'+(k?' '+k:'');}
-  function row(){
-    var d={videos:cur.videos.map(function(x){return {path:x.path,label:x.label,name:x.name||'',sizeBytes:x.sizeBytes||0,seconds:x.seconds||0,type:x.type||''};})};
-    FIELDS.forEach(function(k){d[k]=cur[k]||'';});
-    if(cur.links){d.links=cur.links;d.linksTot=cur.linksTot||null;}
-    return {id:cur.id,data:d,status:cur.status,updated_at:new Date().toISOString()};
+  function row(x){
+    x=x||cur;
+    var d={videos:x.videos.map(function(v){return {path:v.path,label:v.label,name:v.name||'',sizeBytes:v.sizeBytes||0,seconds:v.seconds||0,type:v.type||''};})};
+    FIELDS.forEach(function(k){d[k]=x[k]||'';});
+    if(x.links){d.links=x.links;d.linksTot=x.linksTot||null;}
+    return {id:x.id,data:d,status:x.status,updated_at:new Date().toISOString()};
   }
   function save(now,force){
     fromForm();
@@ -391,14 +392,22 @@
   $('send').addEventListener('click',async function(){
     if(!hasContent()){setStatus('Vul eerst iets in of voeg een filmpje toe.','err');return;}
     var b=$('send');b.disabled=true;setStatus('Insturen…');
+    /* Vasthouden welke oefening wordt ingestuurd: opent iemand intussen een andere oefening,
+       dan mogen links en status niet bij die andere terechtkomen. */
+    fromForm();var ex=cur,naam=ex.naam||'Oefening zonder naam';
     try{
-      cur.links=cur.videos.length?await signed(cur.videos.map(function(x){return x.path;}),7*24*3600):{};
-      cur.linksTot=new Date(Date.now()+7*24*3600*1000).toISOString();
-      cur.status='ingestuurd';
-      await save(true);renderButtons();renderList();
-      $('linkNote').classList.add('hidden');
-      setStatus('Ingestuurd. Zeg in de chat met Claude: "verwerk de nieuwe oefeningen".','ok');
-    }catch(e){setStatus('Insturen mislukt. Controleer je verbinding en probeer het opnieuw.','err');renderButtons();}
+      var links=ex.videos.length?await signed(ex.videos.map(function(x){return x.path;}),7*24*3600):{};
+      ex.links=links;ex.linksTot=new Date(Date.now()+7*24*3600*1000).toISOString();ex.status='ingestuurd';
+      if(ex===cur)await save(true);
+      else{
+        var body=JSON.stringify(row(ex));
+        queue=queue.then(function(){return api('/rest/v1/'+TABLE+'?on_conflict=id',{method:'POST',headers:{'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'},body:body});});
+        await queue;loadList();
+      }
+      renderButtons();renderList();
+      if(ex===cur)$('linkNote').classList.add('hidden');
+      setStatus('"'+naam+'" ingestuurd. Zeg in de chat met Claude: "verwerk de nieuwe oefeningen".','ok');
+    }catch(e){setStatus('Insturen van "'+naam+'" mislukt. Controleer je verbinding en probeer het opnieuw.','err');renderButtons();}
   });
   $('done').addEventListener('click',function(){cur.status='verwerkt';renderButtons();save(true);});
   $('newEx').addEventListener('click',function(){
